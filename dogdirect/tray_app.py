@@ -1,0 +1,220 @@
+"""
+Tray UI for Dog Direct - a system-tray icon + right-click menu. No always-on
+window; a couple of lightweight Tk dialogs pop up on demand (port entry).
+
+Icon color = state at a glance:
+  green = running        gray = stopped (no error)        red = error
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+import threading
+import webbrowser
+
+import pystray
+from PIL import Image
+
+from .app import AppStatus, DogDirectApp
+from .config import _log_path
+from .resources import asset_path
+from .win_clipboard import copy_text
+
+log = logging.getLogger("dogdirect.tray")
+
+GITHUB_URL = "https://github.com/"  # TODO: update once the repo is published
+APP_TITLE = "Dog Direct"
+
+_ICON_CACHE: dict[str, Image.Image] = {}
+
+
+def _icon_image(state: str) -> Image.Image:
+    """state: 'green' | 'gray' | 'red'"""
+    if state not in _ICON_CACHE:
+        _ICON_CACHE[state] = Image.open(asset_path(f"dog_{state}.png")).convert("RGBA")
+    return _ICON_CACHE[state]
+
+
+def _status_text(status: AppStatus) -> str:
+    if status.running:
+        return (
+            f"{APP_TITLE} — فعال\n"
+            f"از طریق: {status.bind_iface_name} ({status.bind_ip})\n"
+            f"پورت: {status.port}  |  اتصال فعال: {status.stats.active_connections}"
+        )
+    if status.error:
+        return f"{APP_TITLE} — خطا\n{status.error}"
+    return f"{APP_TITLE} — خاموش"
+
+
+def _icon_state(status: AppStatus) -> str:
+    if status.running:
+        return "green"
+    if status.error:
+        return "red"
+    return "gray"
+
+
+# ---- small Tk helpers (created on demand, no persistent window) ------------
+
+def _ask_port(current: int) -> int | None:
+    import tkinter as tk
+    from tkinter import simpledialog
+
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        value = simpledialog.askinteger(
+            APP_TITLE, "شماره پورت (۱۰۲۴ تا ۶۵۵۳۵):",
+            initialvalue=current, minvalue=1024, maxvalue=65535, parent=root,
+        )
+        return value
+    finally:
+        root.destroy()
+
+
+def _show_message(title: str, message: str):
+    import tkinter as tk
+    from tkinter import messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        messagebox.showinfo(title, message, parent=root)
+    finally:
+        root.destroy()
+
+
+# ---- tray app ----------------------------------------------------------
+
+class TrayApp:
+    def __init__(self, app: DogDirectApp):
+        self.app = app
+        self.icon = pystray.Icon(
+            "dogdirect",
+            icon=_icon_image("gray"),
+            title=APP_TITLE,
+            menu=self._build_menu(),
+        )
+        self.app.on_status_change = self._on_status_change
+
+    # ---- menu -----------------------------------------------------------
+
+    def _build_menu(self) -> pystray.Menu:
+        return pystray.Menu(
+            pystray.MenuItem(lambda item: _status_text(self.app.status()), None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                lambda item: "خاموش کردن" if self.app.status().running else "روشن کردن",
+                self._toggle,
+            ),
+            pystray.MenuItem("انتخاب اینترفیس", pystray.Menu(self._interface_items)),
+            pystray.MenuItem("تنظیم پورت...", self._set_port),
+            pystray.MenuItem("کپی آدرس پروکسی", self._copy_address),
+            pystray.MenuItem(
+                "اجرا در استارتاپ ویندوز",
+                self._toggle_autostart,
+                checked=lambda item: self.app.settings.autostart,
+            ),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("نمایش لاگ", self._view_log),
+            pystray.MenuItem("درباره / گیت‌هاب", self._open_github),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("خروج", self._quit),
+        )
+
+    def _interface_items(self):
+        current = self.app.settings.interface_name
+        yield pystray.MenuItem(
+            "خودکار (پیشنهادی)",
+            lambda: self._select_interface(None),
+            radio=True,
+            checked=lambda item: current is None,
+        )
+        for iface in self.app.available_interfaces():
+            name = iface["name"]
+            yield pystray.MenuItem(
+                f"{name}  ({iface['ip']})",
+                lambda name=name: self._select_interface(name),
+                radio=True,
+                checked=lambda item, name=name: current == name,
+            )
+
+    # ---- actions ------------------------------------------------------
+
+    def _toggle(self):
+        if self.app.status().running:
+            self.app.stop()
+        else:
+            self.app.start()
+        self._refresh()
+
+    def _select_interface(self, name):
+        self.app.set_interface(name)
+        self._refresh()
+
+    def _set_port(self):
+        new_port = _ask_port(self.app.settings.port)
+        if new_port:
+            self.app.set_port(new_port)
+        self._refresh()
+
+    def _copy_address(self):
+        addr = f"127.0.0.1:{self.app.settings.port}"
+        ok = copy_text(addr)
+        if not ok:
+            _show_message(APP_TITLE, f"آدرس پروکسی:\n{addr}")
+
+    def _toggle_autostart(self):
+        self.app.set_autostart(not self.app.settings.autostart)
+        self._refresh()
+
+    def _view_log(self):
+        path = _log_path()
+        try:
+            if sys.platform == "win32":
+                os.startfile(path)
+            else:
+                webbrowser.open(f"file://{path}")
+        except OSError:
+            _show_message(APP_TITLE, f"فایل لاگ اینجاست:\n{path}")
+
+    def _open_github(self):
+        webbrowser.open(GITHUB_URL)
+
+    def _quit(self):
+        self.app.stop()
+        self.icon.stop()
+
+    # ---- live status -----------------------------------------------------
+
+    def _on_status_change(self, status: AppStatus):
+        try:
+            self.icon.icon = _icon_image(_icon_state(status))
+            self.icon.title = _status_text(status)[:127]  # OS tooltip length limits
+        except Exception:
+            log.exception("Failed to update tray icon from status change")
+
+    def _refresh(self):
+        try:
+            self.icon.update_menu()
+        except Exception:
+            pass
+        self._on_status_change(self.app.status())
+
+    # ---- run ------------------------------------------------------------
+
+    def run(self):
+        def _setup(icon):
+            icon.visible = True
+            if self.app.settings.enabled_on_launch:
+                self.app.start()
+            self._refresh()
+
+        self.icon.run(setup=_setup)
+
+
+def run_tray(app: DogDirectApp):
+    TrayApp(app).run()
