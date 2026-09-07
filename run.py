@@ -19,6 +19,17 @@ import signal
 import sys
 import time
 
+
+def _safe_print(*args, **kwargs):
+    """print() but silent if there's no console to write to (e.g. a
+    --windowed PyInstaller exe launched by double-click has sys.stdout=None)."""
+    try:
+        if sys.stdout is None:
+            return
+        print(*args, **kwargs)
+    except Exception:
+        pass
+
 # Windows consoles often default to a legacy codepage (cp1252/cp1256) that
 # can't encode Persian text, crashing any print() with non-ASCII chars.
 # Force UTF-8 for stdout/stderr regardless of the host's console codepage.
@@ -38,30 +49,30 @@ from dogdirect.single_instance import acquire
 
 def print_status(status):
     if status.running:
-        print(
+        _safe_print(
             f"[OK] فعال — از طریق {status.bind_iface_name} ({status.bind_ip}) روی پورت {status.port}   "
             f"| اتصال فعال: {status.stats.active_connections}  کل: {status.stats.total_connections}  خطا: {status.stats.failed_connections}"
         )
     else:
-        print(f"[STOPPED] خاموش" + (f" — خطا: {status.error}" if status.error else ""))
+        _safe_print(f"[STOPPED] خاموش" + (f" — خطا: {status.error}" if status.error else ""))
 
 
 def run_headless(app: DogDirectApp):
-    print("Dog Direct - حالت تست بدون رابط کاربری")
-    print("اینترفیس‌های شبکه‌ی موجود:")
+    _safe_print("Dog Direct - حالت تست بدون رابط کاربری")
+    _safe_print("اینترفیس‌های شبکه‌ی موجود:")
     for i in app.available_interfaces():
-        print(f"  - {i['name']}: {i['ip']}")
-    print()
+        _safe_print(f"  - {i['name']}: {i['ip']}")
+    _safe_print()
 
     status = app.start()
     print_status(status)
     if not status.running:
         sys.exit(1)
 
-    print("\nCtrl+C برای خروج")
+    _safe_print("\nCtrl+C برای خروج")
 
     def handle_sigint(sig, frame):
-        print("\nدر حال متوقف کردن...")
+        _safe_print("\nدر حال متوقف کردن...")
         app.stop()
         sys.exit(0)
 
@@ -80,18 +91,27 @@ def run_headless(app: DogDirectApp):
 
 
 def main():
+    # A double-clicked --windowed exe has no console (sys.stdout is None),
+    # so headless mode (which only prints) would silently do nothing. Default
+    # to the tray UI whenever there's no console to talk to; --headless can
+    # force the old CLI behavior for anyone running the exe from a terminal.
+    frozen_no_console = getattr(sys, "frozen", False) and sys.stdout is None
+
     parser = argparse.ArgumentParser(description="Dog Direct - split-tunnel local proxy")
     parser.add_argument("--tray", action="store_true", help="Run with the tray UI")
+    parser.add_argument("--headless", action="store_true", help="Force CLI/headless mode even when frozen")
     parser.add_argument("--port", type=int, default=None, help="Override configured port")
     parser.add_argument("--iface", type=str, default=None, help="Override configured interface name")
     parser.add_argument("--console", action="store_true", help="Also log to console (headless mode always does)")
     args = parser.parse_args()
 
+    use_tray = args.tray or (frozen_no_console and not args.headless)
+
     if not acquire():
-        print("Dog Direct از قبل در حال اجراست (already running).")
+        _safe_print("Dog Direct از قبل در حال اجراست (already running).")
         sys.exit(1)
 
-    setup_logging(console=args.console or not args.tray)
+    setup_logging(console=args.console or not use_tray)
 
     app = DogDirectApp()
     if args.port:
@@ -99,12 +119,12 @@ def main():
     if args.iface:
         app.settings.interface_name = args.iface
 
-    if args.tray:
+    if use_tray:
         try:
             from dogdirect.tray_app import run_tray
         except ImportError:
-            print("UI هنوز ساخته نشده - dogdirect/tray_app.py رو اضافه کن.")
-            print("فعلاً در حالت headless اجرا می‌کنم تا هسته رو تست کنی:\n")
+            _safe_print("UI هنوز ساخته نشده - dogdirect/tray_app.py رو اضافه کن.")
+            _safe_print("فعلاً در حالت headless اجرا می‌کنم تا هسته رو تست کنی:\n")
             run_headless(app)
             return
         run_tray(app)
