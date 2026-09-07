@@ -1,0 +1,15 @@
+@echo off
+REM Build a standalone Windows exe (no Python needed on the user's machine).
+REM Run from the project root: build_scripts\build.bat
+
+cd /d "%~dp0\.."
+
+pip install -r requirements.txt pyinstaller
+
+set ICON_ARG=
+if exist "assets\icon.ico" set ICON_ARG=--icon assets\icon.ico
+
+pyinstaller --onefile --windowed --name DogDirect %ICON_ARG% run.py
+
+echo.
+echo Build done: dist\DogDirect.exe
