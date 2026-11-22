@@ -19,12 +19,15 @@ from PIL import Image
 
 from .app import AppStatus, DogDirectApp
 from .config import _log_path
+from .dashboard import DashboardServer
+from .popup import show_popup
 from .resources import asset_path
 from .win_clipboard import copy_text
 
 log = logging.getLogger("dogdirect.tray")
 
-GITHUB_URL = "https://github.com/"  # TODO: update once the repo is published
+GITHUB_URL = "https://github.com/sajabootorabi-bit/dog-direct"
+ONEDEGREE_URL = "https://onedegree.ir"
 APP_TITLE = "Dog Direct"
 
 _ICON_CACHE: dict[str, Image.Image] = {}
@@ -92,6 +95,7 @@ def _show_message(title: str, message: str):
 class TrayApp:
     def __init__(self, app: DogDirectApp):
         self.app = app
+        self.dashboard = DashboardServer(app, icon_path=asset_path("dog_brand.png"))
         self.icon = pystray.Icon(
             "dogdirect",
             icon=_icon_image("gray"),
@@ -104,6 +108,10 @@ class TrayApp:
 
     def _build_menu(self) -> pystray.Menu:
         return pystray.Menu(
+            # Hidden + default: this is what fires on a plain left-click on
+            # Windows, opening the flyout panel instead of (or in addition
+            # to) the right-click menu below.
+            pystray.MenuItem("باز کردن پنل", self._open_popup, default=True, visible=False),
             pystray.MenuItem(lambda item: _status_text(self.app.status()), None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
@@ -119,8 +127,10 @@ class TrayApp:
                 checked=lambda item: self.app.settings.autostart,
             ),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("داشبورد", self._open_dashboard),
             pystray.MenuItem("نمایش لاگ", self._view_log),
             pystray.MenuItem("درباره / گیت‌هاب", self._open_github),
+            pystray.MenuItem("ساخته‌شده توسط یک درجه", self._open_onedegree),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("خروج", self._quit),
         )
@@ -143,6 +153,13 @@ class TrayApp:
             )
 
     # ---- actions ------------------------------------------------------
+
+    def _open_popup(self):
+        show_popup(self.app, self.dashboard)
+
+    def _open_dashboard(self):
+        url = self.dashboard.start()
+        webbrowser.open(url)
 
     def _toggle(self):
         if self.app.status().running:
@@ -184,8 +201,12 @@ class TrayApp:
     def _open_github(self):
         webbrowser.open(GITHUB_URL)
 
+    def _open_onedegree(self):
+        webbrowser.open(ONEDEGREE_URL)
+
     def _quit(self):
         self.app.stop()
+        self.dashboard.stop()
         self.icon.stop()
 
     # ---- live status -----------------------------------------------------

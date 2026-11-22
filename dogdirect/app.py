@@ -102,6 +102,13 @@ class DogDirectApp:
             err = self._proxy.start_error
             if isinstance(err, OSError) and getattr(err, "winerror", None) == 10048 or "10048" in str(err):
                 self._last_error = f"پورت {self.settings.port} قبلاً توسط برنامه‌ی دیگه‌ای اشغال شده (port already in use)"
+            elif isinstance(err, OSError) and getattr(err, "winerror", None) == 10013 or "10013" in str(err):
+                # Hyper-V/WSL/Docker reserve shifting port ranges at boot;
+                # binding inside one fails with an access error, not "in use".
+                self._last_error = (
+                    f"پورت {self.settings.port} توسط ویندوز (Hyper-V/WSL/Docker) رزرو شده؛ "
+                    f"یه پورت دیگه انتخاب کن یا راهنمای README رو ببین (port reserved by Windows)"
+                )
             else:
                 self._last_error = f"راه‌اندازی proxy ناموفق بود: {err}"
             log.error(self._last_error)

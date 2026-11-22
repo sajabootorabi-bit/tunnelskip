@@ -33,6 +33,14 @@
 
 > exe امضای دیجیتال نداره، پس ویندوز ممکنه هشدار SmartScreen بده (More info → Run anyway). اگه ترجیح می‌دی، از روی سورس خودت بسازش (پایین‌تر).
 
+### خطای «پورت توسط ویندوز رزرو شده»
+
+اگه WSL، Docker یا Hyper-V داری، ویندوز بعد از هر ری‌استارت بازه‌هایی از پورت‌ها رو برای خودش رزرو می‌کنه و ممکنه ۹۰۹۶ هم بیفته توش. یا از منوی برنامه یه پورت دیگه انتخاب کن، یا یه بار توی PowerShell ادمین پورت رو برای خودت رزرو کن (اول برنامه رو ببند):
+
+```powershell
+net stop winnat; netsh int ipv4 add excludedportrange protocol=tcp startport=9096 numberofports=1; net start winnat
+```
+
 ## اجرا از سورس
 
 ```bash
