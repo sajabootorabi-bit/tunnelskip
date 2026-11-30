@@ -13,10 +13,12 @@ CLI, or anything else can start/stop and query for live stats.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import socket
 import struct
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
@@ -65,11 +67,18 @@ class ProxyServer:
     """Runs the SOCKS5+HTTP proxy in its own thread with its own asyncio loop."""
 
     def __init__(self, bind_ip: str, port: int = 9096, listen: str = "127.0.0.1",
-                 on_stats: Optional[Callable[[ProxyStats], None]] = None):
+                 on_stats: Optional[Callable[[ProxyStats], None]] = None,
+                 on_bind_invalid: Optional[Callable[[], Optional[str]]] = None):
+        # bind_ip is read fresh for every outbound connection, so the owner
+        # may swap it at any time (e.g. the adapter got a new DHCP address)
+        # without restarting the listener or dropping open connections.
         self.bind_ip = bind_ip
         self.port = port
         self.listen = listen
         self.on_stats = on_stats
+        # Called when bind_ip is no longer assigned to any adapter (WinError
+        # 10049); returns the adapter's current IP, or None if unknown.
+        self.on_bind_invalid = on_bind_invalid
         self.stats = ProxyStats()
 
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -77,6 +86,7 @@ class ProxyServer:
         self._server: Optional[asyncio.AbstractServer] = None
         self._stop_event: Optional[asyncio.Event] = None
         self._connect_sem = None  # created inside the loop
+        self._last_bind_refresh = 0.0
 
         self._started_event = threading.Event()
         self.start_error: Optional[Exception] = None
@@ -195,8 +205,28 @@ class ProxyServer:
             except (OSError, asyncio.TimeoutError) as e:
                 last_exc = e
                 s.close()
+                if getattr(e, "winerror", None) == 10049 or getattr(e, "errno", None) == errno.EADDRNOTAVAIL:
+                    # Our source IP vanished (network switch / new DHCP
+                    # lease). Re-resolve now so the caller's retry uses the
+                    # adapter's new address instead of failing until restart.
+                    self._refresh_bind_ip()
+                    break
                 continue
         raise last_exc or OSError(f"Could not resolve/connect to {host}:{port}")
+
+    def _refresh_bind_ip(self):
+        now = time.monotonic()
+        if not self.on_bind_invalid or now - self._last_bind_refresh < 1.0:
+            return
+        self._last_bind_refresh = now
+        try:
+            new_ip = self.on_bind_invalid()
+        except Exception:
+            log.exception("Re-resolving the outbound interface failed")
+            return
+        if new_ip and new_ip != self.bind_ip:
+            log.warning(f"Outbound IP changed: {self.bind_ip} -> {new_ip}")
+            self.bind_ip = new_ip
 
     async def _pipe(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         try:

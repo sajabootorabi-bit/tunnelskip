@@ -8,6 +8,7 @@ what's driving it.
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -16,6 +17,8 @@ from .config import Settings
 from .proxy_core import ProxyServer, ProxyStats, guess_primary_interface, list_interfaces
 
 log = logging.getLogger("dogdirect.app")
+
+IP_WATCH_INTERVAL = 5.0  # seconds between checks of the outbound adapter's IP
 
 
 @dataclass
@@ -37,6 +40,7 @@ class DogDirectApp:
         self._bind_ip: Optional[str] = None
         self._bind_iface_name: Optional[str] = None
         self._last_error: Optional[str] = None
+        self._ip_watch_stop = threading.Event()
 
     # ---- interface resolution -----------------------------------------
 
@@ -92,6 +96,7 @@ class DogDirectApp:
             bind_ip=bind_ip,
             port=self.settings.port,
             on_stats=self._on_stats,
+            on_bind_invalid=self._current_bind_ip,
         )
         ok = self._proxy.start()
         if not ok:
@@ -115,15 +120,48 @@ class DogDirectApp:
         else:
             self._last_error = None
             log.info(f"Started: {bind_ip} ({iface_name}) : {self.settings.port}")
+            self._start_ip_watch()
 
         self._notify()
         return self.status()
 
     def stop(self) -> AppStatus:
+        self._ip_watch_stop.set()
         if self._proxy:
             self._proxy.stop()
         self._notify()
         return self.status()
+
+    # ---- following the adapter's IP ------------------------------------
+
+    def _current_bind_ip(self) -> Optional[str]:
+        """Re-resolve the outbound adapter (same rules as at start) and, if
+        its address moved - new Wi-Fi network, DHCP renewal, VPN reconnect
+        reshuffling adapters - point the running proxy at the new one."""
+        ip, iface_name, err = self._resolve_bind_ip()
+        if err or not ip:
+            return None
+        if ip != self._bind_ip or iface_name != self._bind_iface_name:
+            log.warning(f"Interface address changed: {self._bind_iface_name} {self._bind_ip} -> {iface_name} {ip}")
+            self._bind_ip = ip
+            self._bind_iface_name = iface_name
+            if self._proxy:
+                self._proxy.bind_ip = ip
+            self._notify()
+        return ip
+
+    def _start_ip_watch(self):
+        self._ip_watch_stop = threading.Event()
+        stop_event = self._ip_watch_stop
+
+        def _watch():
+            while not stop_event.wait(IP_WATCH_INTERVAL):
+                try:
+                    self._current_bind_ip()
+                except Exception:
+                    log.exception("IP watch failed")
+
+        threading.Thread(target=_watch, name="dogdirect-ipwatch", daemon=True).start()
 
     def restart(self) -> AppStatus:
         self.stop()
