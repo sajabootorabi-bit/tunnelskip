@@ -60,6 +60,7 @@ input { width: 100px; } select { max-width: 300px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
 .tabs button { background: none; border: 1px solid var(--border); border-radius: 9px; padding: 5px 14px; color: var(--muted); }
 .tabs button[aria-selected=true] { background: var(--hi); color: var(--text); font-weight: 700; }
+ol { margin: 0; padding-inline-start: 22px; } li + li { margin-top: 6px; }
 .code { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 10px 10px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; direction: ltr; }
 .code code { flex: 1; min-width: 0; font: 13px/1.7 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 footer { text-align: center; margin-top: 26px; } footer a { color: var(--green); }
@@ -74,7 +75,7 @@ footer { text-align: center; margin-top: 26px; } footer a { color: var(--green);
 <div class="wrap">
   <header>
     <img src="/asset/logo.svg" alt="">
-    <div><h1 class="ltr">TunnelSkip</h1><p class="muted">برنامه‌هایی که انتخاب می‌کنی، از بیرون VPN رد میشن</p></div>
+    <div><h1 class="ltr">TunnelSkip</h1><p class="muted">VPN روشن می‌مونه، سایت‌ها و برنامه‌هایی که انتخاب می‌کنی مستقیم وصل میشن</p></div>
   </header>
 
   <section class="panel" id="hero">
@@ -113,7 +114,7 @@ footer { text-align: center; margin-top: 26px; } footer a { color: var(--green);
 
   <section class="panel">
     <h2>چطور وصلش کنم؟</h2>
-    <p class="muted">برنامه‌ات رو انتخاب کن و دستورش رو کپی کن. دستورها برای PowerShell هستن.</p>
+    <p class="muted">برنامه‌ات رو انتخاب کن. دستورهای خط فرمان برای PowerShell هستن.</p>
     <div class="tabs" role="tablist" id="tabs"></div>
     <div id="guide" role="tabpanel"></div>
   </section>
@@ -126,7 +127,15 @@ const TOKEN = "__TOKEN__", $ = id => document.getElementById(id);
 let port = 9096, tab = 0, ifaceKey = "";
 
 const GUIDES = [
-  ["کروم", "یه پنجره‌ی جدای کروم باز میشه که فقط همون مستقیم وصله. کروم اصلیت دست نمی‌خوره.",
+  ["سایت‌های ایرانی در کروم", [
+    "افزونه‌ی Proxy SwitchyOmega 3 (ZeroOmega) رو نصب کن. لینکش پایینه.",
+    "توی تنظیماتش New profile رو بزن، Proxy Profile بساز و اسمش رو TunnelSkip بذار. نوع HTTP، آدرس 127.0.0.1 و پورتی که پایین نوشته.",
+    "توی پروفایل auto switch یه شرط Host wildcard با مقدار \u2066*.ir\u2069 بساز و روی TunnelSkip بذار. اگه VPN روی حالت TUN هست، Default رو Direct بذار.",
+    "Apply changes رو بزن و از آیکون افزونه auto switch رو انتخاب کن. سایت‌هایی مثل digikala.com رو جدا اضافه کن.",
+  ], () => ["https://chromewebstore.google.com/detail/pfnededegaaopdmhkdmcofjmoldfiped", `${port}`, "*.ir"]],
+  ["Claude و Codex", "این متن رو به Claude Code یا Codex بده تا اسکیلش رو نصب کنه. بعدش کافیه بگی «مستقیم تست کن».",
+    () => ["Install the skill from https://github.com/sajabootorabi-bit/tunnelskip (skills/tunnelskip/SKILL.md) for my user account, then test it with a .ir site."]],
+  ["کروم بدون افزونه", "یه پنجره‌ی جدای کروم باز میشه که فقط همون مستقیم وصله. کروم اصلیت دست نمی‌خوره.",
     u => [`Start-Process chrome "--user-data-dir=$env:TEMP\\tunnelskip-chrome --proxy-server=${u}"`]],
   ["VS Code", "این خط رو توی settings.json اضافه کن.", u => [`"http.proxy": "${u}"`]],
   ["Git", "خط دوم تنظیم رو برمی‌گردونه.", u => [`git config --global http.proxy ${u}`, `git config --global --unset http.proxy`]],
@@ -143,7 +152,9 @@ async function copy(btn, text) {
 }
 function drawGuide() {
   const [, note, lines] = GUIDES[tab];
-  const p = document.createElement("p"); p.textContent = note;
+  const list = Array.isArray(note), p = document.createElement(list ? "ol" : "p");
+  if (list) p.append(...note.map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  else p.textContent = note;
   $("guide").replaceChildren(p, ...lines(`http://127.0.0.1:${port}`).map(line => {
     const box = document.createElement("div"), code = document.createElement("code"), btn = document.createElement("button");
     box.className = "code"; code.textContent = line; btn.className = "btn"; btn.textContent = "کپی";

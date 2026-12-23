@@ -22,6 +22,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from .direct_dns import FakeIPError, resolve
+
 log = logging.getLogger("tunnelskip.core")
 
 CONNECT_TIMEOUT = 8.0
@@ -188,6 +190,9 @@ class ProxyServer:
             for attempt in range(CONNECT_RETRIES + 1):
                 try:
                     return await self._try_connect_once(host, port)
+                except FakeIPError as e:
+                    log.warning(str(e))
+                    raise  # retrying cannot help; the VPN's settings must change
                 except (OSError, asyncio.TimeoutError) as e:
                     last_exc = e
                     if attempt < CONNECT_RETRIES:
@@ -197,12 +202,10 @@ class ProxyServer:
 
     async def _try_connect_once(self, host: str, port: int):
         loop = asyncio.get_event_loop()
-        infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         last_exc = None
-        for family, socktype, proto, _, sockaddr in infos:
-            if family != socket.AF_INET:
-                continue
-            s = socket.socket(family, socktype, proto)
+        for ip in await resolve(host, self.bind_ip):
+            sockaddr = (ip, port)
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             try:
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
