@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunnelSkip</title>
+<link rel="icon" href="/asset/logo.svg">
+<style>
+@font-face { font-family: Vazirmatn; src: url(/asset/fonts/Vazirmatn-Regular.ttf); font-weight: 400; }
+@font-face { font-family: Vazirmatn; src: url(/asset/fonts/Vazirmatn-Bold.ttf); font-weight: 700; }
+:root {
+  --bg: #0B1220; --surface: #141D2E; --hi: #1D2940; --border: #24324B;
+  --text: #F2F5FA; --muted: #94A3BD; --green: #22C55E; --red: #F0475B; --off: #45536D;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.8 Vazirmatn, "Segoe UI", Tahoma, sans-serif; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 40px; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .6; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+h1 { text-align: right; font-size: 20px; line-height: 1.4; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 13px; }
+
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+header img { width: 48px; height: 48px; border-radius: 11px; border: 1px solid var(--border); }
+
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; margin-bottom: 16px; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.hero strong { display: block; font-size: 22px; line-height: 1.5; }
+.on strong { color: var(--green); } .err strong { color: var(--red); }
+
+.switch { flex: none; position: relative; width: 76px; height: 42px; border: 0; border-radius: 21px; background: var(--off); transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 5px; left: 5px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked=true] { background: var(--green); }
+.switch[aria-checked=true]::after { transform: translateX(34px); }
+.switch.small { width: 46px; height: 26px; } .switch.small::after { top: 3px; left: 3px; width: 20px; height: 20px; }
+.switch.small[aria-checked=true]::after { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
+#error { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--red); border-radius: 10px; background: #33202E; }
+[hidden] { display: none !important; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.stats div + div { border-inline-start: 1px solid var(--border); padding-inline-start: 18px; }
+.stats b { display: block; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border); }
+h2 + .row { border-top: 0; }
+.row label, .row .label { font-weight: 700; }
+.field { display: flex; gap: 8px; }
+input, select { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 7px 12px; }
+input { width: 100px; } select { max-width: 300px; }
+.btn { background: var(--hi); border: 1px solid var(--border); border-radius: 9px; padding: 7px 16px; font-weight: 700; white-space: nowrap; }
+.btn:hover { background: var(--off); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.tabs button { background: none; border: 1px solid var(--border); border-radius: 9px; padding: 5px 14px; color: var(--muted); }
+.tabs button[aria-selected=true] { background: var(--hi); color: var(--text); font-weight: 700; }
+.code { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 10px 10px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; direction: ltr; }
+.code code { flex: 1; min-width: 0; font: 13px/1.7 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+footer { text-align: center; margin-top: 26px; } footer a { color: var(--green); }
+@media (max-width: 620px) {
+  .stats { grid-template-columns: 1fr 1fr; gap: 16px 0; } .stats div:nth-child(3) { border: 0; padding: 0; }
+  .row { flex-direction: column; align-items: stretch; gap: 8px; } .row.inline { flex-direction: row; align-items: center; }
+  select { max-width: none; flex: 1; min-width: 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/asset/logo.svg" alt="">
+    <div><h1 class="ltr">TunnelSkip</h1><p class="muted">برنامه‌هایی که انتخاب می‌کنی، از بیرون VPN رد میشن</p></div>
+  </header>
+
+  <section class="panel" id="hero">
+    <div class="hero">
+      <div aria-live="polite"><strong id="state">…</strong><span class="muted" id="via"></span></div>
+      <button class="switch" id="run" role="switch" aria-checked="false" aria-label="روشن یا خاموش کردن پروکسی"></button>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div class="stats">
+      <div><span class="muted">اتصال باز</span><b id="active">0</b></div>
+      <div><span class="muted">کل اتصال‌ها</span><b id="total">0</b></div>
+      <div><span class="muted">دریافت</span><b class="ltr" id="down">0 B</b></div>
+      <div><span class="muted">ارسال</span><b class="ltr" id="up">0 B</b></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>تنظیمات</h2>
+    <div class="row">
+      <div><span class="label">آدرس پروکسی</span><p class="muted">این رو توی تنظیمات برنامه‌هات بذار</p></div>
+      <div class="field"><input class="ltr" id="addr" readonly style="width:170px" aria-label="آدرس پروکسی"><button class="btn" data-copy-from="addr">کپی</button></div>
+    </div>
+    <div class="row">
+      <div><label for="iface">کارت شبکه</label><p class="muted">ترافیک از این‌جا میره بیرون</p></div>
+      <div class="field"><select id="iface"></select></div>
+    </div>
+    <form class="row" id="port-form">
+      <div><label for="port">پورت</label><p class="muted">عددی بین 1024 تا 65535</p></div>
+      <div class="field"><input class="ltr" id="port" type="number" min="1024" max="65535" required><button class="btn">ذخیره</button></div>
+    </form>
+    <div class="row inline">
+      <div><span class="label">اجرای خودکار</span><p class="muted">با روشن شدن ویندوز اجرا بشه</p></div>
+      <button class="switch small" id="auto" role="switch" aria-checked="false" aria-label="اجرای خودکار"></button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>چطور وصلش کنم؟</h2>
+    <p class="muted">برنامه‌ات رو انتخاب کن و دستورش رو کپی کن. دستورها برای PowerShell هستن.</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="guide" role="tabpanel"></div>
+  </section>
+
+  <footer class="muted">ساخته‌شده توسط <a href="https://onedegree.ir" target="_blank" rel="noopener">یک درجه</a> · رایگان و <a href="__GITHUB__" target="_blank" rel="noopener">متن‌باز</a></footer>
+</div>
+
+<script>
+const TOKEN = "__TOKEN__", $ = id => document.getElementById(id);
+let port = 9096, tab = 0, ifaceKey = "";
+
+const GUIDES = [
+  ["کروم", "یه پنجره‌ی جدای کروم باز میشه که فقط همون مستقیم وصله. کروم اصلیت دست نمی‌خوره.",
+    u => [`Start-Process chrome "--user-data-dir=$env:TEMP\\tunnelskip-chrome --proxy-server=${u}"`]],
+  ["VS Code", "این خط رو توی settings.json اضافه کن.", u => [`"http.proxy": "${u}"`]],
+  ["Git", "خط دوم تنظیم رو برمی‌گردونه.", u => [`git config --global http.proxy ${u}`, `git config --global --unset http.proxy`]],
+  ["npm", "خط دوم تنظیم رو برمی‌گردونه.", u => [`npm config set proxy ${u}; npm config set https-proxy ${u}`, `npm config delete proxy; npm config delete https-proxy`]],
+  ["pip", "فقط برای همین یه نصب استفاده میشه. اسم پکیج رو عوض کن.", u => [`pip install --proxy ${u} requests`]],
+  ["ترمینال", "بیشتر ابزارهای خط فرمان این رو می‌شناسن. فقط تا وقتی همین پنجره بازه اثر داره.", u => [`$env:HTTP_PROXY="${u}"; $env:HTTPS_PROXY="${u}"`]],
+  ["فایرفاکس", "Settings ← Network Settings ← Manual proxy configuration. آدرس و پورت رو توی HTTP Proxy بذار و گزینه‌ی «Also use this proxy for HTTPS» رو بزن.", () => [`127.0.0.1`, `${port}`]],
+];
+
+async function copy(btn, text) {
+  try { await navigator.clipboard.writeText(text); btn.textContent = "کپی شد"; }
+  catch { btn.textContent = "کپی نشد"; }
+  setTimeout(() => btn.textContent = "کپی", 1500);
+}
+function drawGuide() {
+  const [, note, lines] = GUIDES[tab];
+  const p = document.createElement("p"); p.textContent = note;
+  $("guide").replaceChildren(p, ...lines(`http://127.0.0.1:${port}`).map(line => {
+    const box = document.createElement("div"), code = document.createElement("code"), btn = document.createElement("button");
+    box.className = "code"; code.textContent = line; btn.className = "btn"; btn.textContent = "کپی";
+    btn.onclick = () => copy(btn, line); box.append(code, btn); return box;
+  }));
+  [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", i === tab));
+}
+GUIDES.forEach(([name], i) => {
+  const b = document.createElement("button");
+  b.textContent = name; b.setAttribute("role", "tab"); b.onclick = () => { tab = i; drawGuide(); };
+  $("tabs").append(b);
+});
+
+function bytes(n) {
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return `${i && n < 100 ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
+}
+function render(s) {
+  $("hero").className = "panel " + (s.running ? "on" : s.error ? "err" : "");
+  $("state").textContent = s.running ? "روشنه و کار می‌کنه" : s.error ? "روشن نشد" : "خاموشه";
+  $("via").textContent = s.running ? `خروجی از ${s.bind_iface_name} (${s.bind_ip})` : "برای روشن کردن، کلید کنار رو بزن";
+  $("run").setAttribute("aria-checked", s.running);
+  $("auto").setAttribute("aria-checked", s.autostart);
+  $("error").hidden = !s.error; $("error").textContent = s.error || "";
+  $("active").textContent = s.active_connections; $("total").textContent = s.total_connections;
+  $("down").textContent = bytes(s.bytes_down); $("up").textContent = bytes(s.bytes_up);
+  $("addr").value = `127.0.0.1:${s.port}`;
+  if (document.activeElement !== $("port")) $("port").value = s.port;
+  if (s.port !== port || !$("guide").children.length) { port = s.port; drawGuide(); }
+  const key = JSON.stringify([s.interfaces, s.interface_name]);
+  if (key !== ifaceKey && document.activeElement !== $("iface")) {
+    ifaceKey = key;
+    $("iface").replaceChildren(new Option("خودکار (پیشنهادی)", ""), ...s.interfaces.map(i => new Option(`${i.name} (${i.ip})`, i.name)));
+    $("iface").value = s.interface_name || "";
+  }
+}
+async function tick() {
+  try { render(await (await fetch("/api/status")).json()); }
+  catch { $("hero").className = "panel err"; $("state").textContent = "برنامه بسته شده"; $("via").textContent = "TunnelSkip رو دوباره اجرا کن"; }
+}
+async function act(el, body) {
+  el.disabled = true;
+  try {
+    const r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body) });
+    if (r.ok) { el.blur(); render(await r.json()); }
+  } catch { tick(); } finally { el.disabled = false; }
+}
+$("run").onclick = e => act(e.currentTarget, { run: e.currentTarget.getAttribute("aria-checked") !== "true" });
+$("auto").onclick = e => act(e.currentTarget, { autostart: e.currentTarget.getAttribute("aria-checked") !== "true" });
+$("iface").onchange = e => act(e.currentTarget, { interface: e.currentTarget.value || null });
+$("port-form").onsubmit = e => { e.preventDefault(); document.activeElement.blur(); act(e.submitter || e.target.querySelector("button"), { port: +$("port").value }); };
+document.querySelector("[data-copy-from]").onclick = e => copy(e.currentTarget, $("addr").value);
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

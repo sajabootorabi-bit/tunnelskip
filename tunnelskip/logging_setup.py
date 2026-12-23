@@ -10,11 +10,11 @@ import os
 
 
 def setup_logging(console: bool = False, level: int = logging.INFO) -> str:
-    """Configure the 'dogdirect' logger tree. Returns the log file path."""
+    """Configure the 'tunnelskip' logger tree. Returns the log file path."""
     os.makedirs(_config_dir(), exist_ok=True)
     log_path = _log_path()
 
-    root = logging.getLogger("dogdirect")
+    root = logging.getLogger("tunnelskip")
     root.setLevel(level)
     root.handlers.clear()
 

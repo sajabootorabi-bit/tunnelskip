@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Dog Direct entry point.
+TunnelSkip entry point.
 
   python run.py            -> headless test/CLI mode (prints status, useful
                                for verifying the core works on a given machine
                                before any UI is wired up)
-  python run.py --tray      -> tray UI (once dogdirect/tray_app.py exists)
+  python run.py --tray      -> tray UI (once tunnelskip/tray_app.py exists)
   python run.py --port N    -> override the configured port for this run
   python run.py --iface X   -> override the configured interface name for this run
 
@@ -42,9 +42,9 @@ if sys.platform == "win32":
             except Exception:
                 pass
 
-from dogdirect.app import DogDirectApp
-from dogdirect.logging_setup import setup_logging
-from dogdirect.single_instance import acquire
+from tunnelskip.app import TunnelSkipApp
+from tunnelskip.logging_setup import setup_logging
+from tunnelskip.single_instance import acquire
 
 
 def print_status(status):
@@ -57,8 +57,8 @@ def print_status(status):
         _safe_print(f"[STOPPED] خاموش" + (f" — خطا: {status.error}" if status.error else ""))
 
 
-def run_headless(app: DogDirectApp):
-    _safe_print("Dog Direct - حالت تست بدون رابط کاربری")
+def run_headless(app: TunnelSkipApp):
+    _safe_print("TunnelSkip - حالت تست بدون رابط کاربری")
     _safe_print("اینترفیس‌های شبکه‌ی موجود:")
     for i in app.available_interfaces():
         _safe_print(f"  - {i['name']}: {i['ip']}")
@@ -97,7 +97,7 @@ def main():
     # force the old CLI behavior for anyone running the exe from a terminal.
     frozen_no_console = getattr(sys, "frozen", False) and sys.stdout is None
 
-    parser = argparse.ArgumentParser(description="Dog Direct - split-tunnel local proxy")
+    parser = argparse.ArgumentParser(description="TunnelSkip - split-tunnel local proxy")
     parser.add_argument("--tray", action="store_true", help="Run with the tray UI")
     parser.add_argument("--headless", action="store_true", help="Force CLI/headless mode even when frozen")
     parser.add_argument("--port", type=int, default=None, help="Override configured port")
@@ -108,12 +108,12 @@ def main():
     use_tray = args.tray or (frozen_no_console and not args.headless)
 
     if not acquire():
-        _safe_print("Dog Direct از قبل در حال اجراست (already running).")
+        _safe_print("TunnelSkip از قبل در حال اجراست (already running).")
         sys.exit(1)
 
     setup_logging(console=args.console or not use_tray)
 
-    app = DogDirectApp()
+    app = TunnelSkipApp()
     if args.port:
         app.settings.port = args.port
     if args.iface:
@@ -121,9 +121,9 @@ def main():
 
     if use_tray:
         try:
-            from dogdirect.tray_app import run_tray
+            from tunnelskip.tray_app import run_tray
         except ImportError:
-            _safe_print("UI هنوز ساخته نشده - dogdirect/tray_app.py رو اضافه کن.")
+            _safe_print("UI هنوز ساخته نشده - tunnelskip/tray_app.py رو اضافه کن.")
             _safe_print("فعلاً در حالت headless اجرا می‌کنم تا هسته رو تست کنی:\n")
             run_headless(app)
             return

@@ -1,10 +1,10 @@
 """
-Persistent settings for Dog Direct.
+Persistent settings for TunnelSkip.
 
 Stored as JSON under the per-user AppData folder so it survives updates and
 works without admin rights:
-  Windows: %APPDATA%\\DogDirect\\config.json
-  macOS/Linux (future): ~/.config/dogdirect/config.json
+  Windows: %APPDATA%\\TunnelSkip\\config.json
+  macOS/Linux (future): ~/.config/tunnelskip/config.json
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ import sys
 from dataclasses import asdict, dataclass
 from typing import Optional
 
-log = logging.getLogger("dogdirect.config")
+log = logging.getLogger("tunnelskip.config")
 
-APP_NAME = "DogDirect"
+APP_NAME = "TunnelSkip"
 DEFAULT_PORT = 9096
 
 
@@ -28,7 +28,7 @@ def _config_dir() -> str:
         return os.path.join(base, APP_NAME)
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-        return os.path.join(base, "dogdirect")
+        return os.path.join(base, "tunnelskip")
 
 
 def _config_path() -> str:
@@ -36,7 +36,7 @@ def _config_path() -> str:
 
 
 def _log_path() -> str:
-    return os.path.join(_config_dir(), "dogdirect.log")
+    return os.path.join(_config_dir(), "tunnelskip.log")
 
 
 @dataclass

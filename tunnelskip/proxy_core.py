@@ -1,5 +1,5 @@
 """
-Core proxy engine for Dog Direct.
+Core proxy engine for TunnelSkip.
 
 A local SOCKS5 + HTTP proxy that binds every outbound connection to a chosen
 network interface's IP address, so traffic sent through it goes out directly
@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-log = logging.getLogger("dogdirect.core")
+log = logging.getLogger("tunnelskip.core")
 
 CONNECT_TIMEOUT = 8.0
 CONNECT_RETRIES = 2
@@ -35,6 +35,8 @@ class ProxyStats:
     total_connections: int = 0
     failed_connections: int = 0
     last_error: Optional[str] = None
+    bytes_up: int = 0      # app -> internet
+    bytes_down: int = 0    # internet -> app
 
 
 def list_interfaces() -> list[dict]:
@@ -103,7 +105,7 @@ class ProxyServer:
             return True
         self.start_error = None
         self._started_event.clear()
-        self._thread = threading.Thread(target=self._run, name="dogdirect-proxy", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="tunnelskip-proxy", daemon=True)
         self._thread.start()
         self._started_event.wait(timeout=wait_timeout)
         return self.start_error is None and self._server is not None
@@ -132,7 +134,7 @@ class ProxyServer:
         try:
             self._loop.run_until_complete(self._main())
         except Exception as e:
-            log.exception("Dog Direct proxy crashed")
+            log.exception("TunnelSkip proxy crashed")
             self.start_error = self.start_error or e
         finally:
             self._started_event.set()  # in case _main() never got to start_server
@@ -140,9 +142,6 @@ class ProxyServer:
             self._loop = None
 
     async def _shutdown(self):
-        if self._server:
-            self._server.close()
-            await self._server.wait_closed()
         if self._stop_event:
             self._stop_event.set()
 
@@ -158,11 +157,21 @@ class ProxyServer:
             self._started_event.set()
             return
 
-        log.info(f"Dog Direct listening on {self.listen}:{self.port}, binding out via {self.bind_ip}")
+        log.info(f"TunnelSkip listening on {self.listen}:{self.port}, binding out via {self.bind_ip}")
         self._started_event.set()
 
-        async with self._server:
-            await self._stop_event.wait()
+        await self._stop_event.wait()
+
+        # Drop open connections explicitly. Server.wait_closed() waits for
+        # every client to hang up by itself (Python 3.12+), so one idle
+        # keep-alive connection would keep a "stopped" proxy running.
+        self._server.close()
+        current = asyncio.current_task()
+        tasks = [t for t in asyncio.all_tasks() if t is not current]
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.sleep(0)  # let the transports' close callbacks run
 
     def _push_stats(self):
         if self.on_stats:
@@ -228,7 +237,7 @@ class ProxyServer:
             log.warning(f"Outbound IP changed: {self.bind_ip} -> {new_ip}")
             self.bind_ip = new_ip
 
-    async def _pipe(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    async def _pipe(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, counter: str):
         try:
             while True:
                 try:
@@ -239,6 +248,7 @@ class ProxyServer:
                     break
                 writer.write(data)
                 await writer.drain()
+                setattr(self.stats, counter, getattr(self.stats, counter) + len(data))
         except (ConnectionResetError, BrokenPipeError, OSError):
             pass
         finally:
@@ -312,8 +322,8 @@ class ProxyServer:
             await client_writer.drain()
 
             await asyncio.gather(
-                self._pipe(client_reader, remote_writer),
-                self._pipe(remote_reader, client_writer),
+                self._pipe(client_reader, remote_writer, "bytes_up"),
+                self._pipe(remote_reader, client_writer, "bytes_down"),
             )
         except (asyncio.IncompleteReadError, ConnectionResetError, OSError):
             pass
@@ -365,8 +375,8 @@ class ProxyServer:
                 await remote_writer.drain()
 
             await asyncio.gather(
-                self._pipe(client_reader, remote_writer),
-                self._pipe(remote_reader, client_writer),
+                self._pipe(client_reader, remote_writer, "bytes_up"),
+                self._pipe(remote_reader, client_writer, "bytes_down"),
             )
         except (asyncio.IncompleteReadError, ConnectionResetError, OSError, ValueError):
             pass

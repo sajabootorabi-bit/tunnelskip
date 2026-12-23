@@ -11,10 +11,10 @@ from __future__ import annotations
 import logging
 import sys
 
-log = logging.getLogger("dogdirect.autostart")
+log = logging.getLogger("tunnelskip.autostart")
 
 RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_VALUE_NAME = "DogDirect"
+RUN_VALUE_NAME = "TunnelSkip"
 
 
 def _target_command() -> str:

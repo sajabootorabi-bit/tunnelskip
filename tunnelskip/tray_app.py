@@ -1,6 +1,6 @@
 """
-Tray UI for Dog Direct - a system-tray icon + right-click menu. No always-on
-window; a couple of lightweight Tk dialogs pop up on demand (port entry).
+Tray UI for TunnelSkip - a system-tray icon, a flyout panel on left click and
+a right-click menu. No always-on window.
 
 Icon color = state at a glance:
   green = running        gray = stopped (no error)        red = error
@@ -17,18 +17,19 @@ import webbrowser
 import pystray
 from PIL import Image
 
-from .app import AppStatus, DogDirectApp
+from .app import AppStatus, TunnelSkipApp
 from .config import _log_path
 from .dashboard import DashboardServer
 from .popup import show_popup
 from .resources import asset_path
+from .theme import enable_dpi_awareness, load_font
 from .win_clipboard import copy_text
 
-log = logging.getLogger("dogdirect.tray")
+log = logging.getLogger("tunnelskip.tray")
 
-GITHUB_URL = "https://github.com/sajabootorabi-bit/dog-direct"
+GITHUB_URL = "https://github.com/sajabootorabi-bit/tunnelskip"
 ONEDEGREE_URL = "https://onedegree.ir"
-APP_TITLE = "Dog Direct"
+APP_TITLE = "TunnelSkip"
 
 _ICON_CACHE: dict[str, Image.Image] = {}
 
@@ -36,7 +37,7 @@ _ICON_CACHE: dict[str, Image.Image] = {}
 def _icon_image(state: str) -> Image.Image:
     """state: 'green' | 'gray' | 'red'"""
     if state not in _ICON_CACHE:
-        _ICON_CACHE[state] = Image.open(asset_path(f"dog_{state}.png")).convert("RGBA")
+        _ICON_CACHE[state] = Image.open(asset_path(f"tray_{state}.png")).convert("RGBA")
     return _ICON_CACHE[state]
 
 
@@ -93,15 +94,16 @@ def _show_message(title: str, message: str):
 # ---- tray app ----------------------------------------------------------
 
 class TrayApp:
-    def __init__(self, app: DogDirectApp):
+    def __init__(self, app: TunnelSkipApp):
         self.app = app
-        self.dashboard = DashboardServer(app, icon_path=asset_path("dog_brand.png"))
+        self.dashboard = DashboardServer(app, github_url=GITHUB_URL)
         self.icon = pystray.Icon(
-            "dogdirect",
+            "tunnelskip",
             icon=_icon_image("gray"),
             title=APP_TITLE,
             menu=self._build_menu(),
         )
+        self._shown = (None, None)  # (icon state, tooltip) currently displayed
         self.app.on_status_change = self._on_status_change
 
     # ---- menu -----------------------------------------------------------
@@ -118,18 +120,18 @@ class TrayApp:
                 lambda item: "خاموش کردن" if self.app.status().running else "روشن کردن",
                 self._toggle,
             ),
-            pystray.MenuItem("انتخاب اینترفیس", pystray.Menu(self._interface_items)),
+            pystray.MenuItem("انتخاب کارت شبکه", pystray.Menu(self._interface_items)),
             pystray.MenuItem("تنظیم پورت...", self._set_port),
             pystray.MenuItem("کپی آدرس پروکسی", self._copy_address),
             pystray.MenuItem(
-                "اجرا در استارتاپ ویندوز",
+                "اجرا با روشن شدن ویندوز",
                 self._toggle_autostart,
                 checked=lambda item: self.app.settings.autostart,
             ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("داشبورد", self._open_dashboard),
+            pystray.MenuItem("تنظیمات و راهنمای اتصال", self._open_dashboard),
             pystray.MenuItem("نمایش لاگ", self._view_log),
-            pystray.MenuItem("درباره / گیت‌هاب", self._open_github),
+            pystray.MenuItem("صفحه‌ی گیت‌هاب", self._open_github),
             pystray.MenuItem("ساخته‌شده توسط یک درجه", self._open_onedegree),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("خروج", self._quit),
@@ -213,8 +215,15 @@ class TrayApp:
 
     def _on_status_change(self, status: AppStatus):
         try:
-            self.icon.icon = _icon_image(_icon_state(status))
-            self.icon.title = _status_text(status)[:127]  # OS tooltip length limits
+            # Fires on every connection; pystray writes a temp .ico each time
+            # the icon is assigned, so only touch what actually changed.
+            state, title = _icon_state(status), _status_text(status)[:127]  # OS tooltip limit
+            if state != self._shown[0]:
+                self.icon.icon = _icon_image(state)
+                self.icon.update_menu()
+            if title != self._shown[1]:
+                self.icon.title = title
+            self._shown = (state, title)
         except Exception:
             log.exception("Failed to update tray icon from status change")
 
@@ -237,5 +246,7 @@ class TrayApp:
         self.icon.run(setup=_setup)
 
 
-def run_tray(app: DogDirectApp):
+def run_tray(app: TunnelSkipApp):
+    enable_dpi_awareness()
+    load_font()
     TrayApp(app).run()
